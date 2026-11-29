@@ -23,6 +23,7 @@ import { api, games, points } from "./api";
 import { setTableSound } from "./tableSound";
 import { Table } from "./Table";
 import { BlackjackArt, BlackjackGuide, BlackjackTable } from "./BlackjackTable";
+import { AndarArt, AndarBaharTable, AndarGuide } from "./AndarBaharTable";
 import { DiceTable } from "./DiceTable";
 import "./style.css";
 
@@ -32,6 +33,7 @@ const labels = {
   table: "Penney’s Game",
   "lock-roll": "Lock & Roll",
   blackjack: "Blackjack",
+  "andar-bahar": "Andar Bahar",
   bets: "My bets",
   wallet: "Wallet",
 };
@@ -117,17 +119,23 @@ function BetList({ state, compact = false, go }) {
                   {games.find((g) => g.id === r.game)?.name || labels.table}
                 </strong>
                 <small>
-                  {r.blackjack
-                    ? r.blackjack.hands.map((h) => h.total).join(" / ") +
-                      " vs " +
-                      r.blackjack.dealerTotal
-                    : r.dice
-                      ? r.dice.rolled?.length
-                        ? [r.dice.face, ...r.dice.rolled].join(" + ") +
-                          " = " +
-                          r.dice.total
-                        : "Locked " + r.dice.face
-                      : r.pattern + " vs " + r.house}{" "}
+                  {r.andarBahar
+                    ? r.andarBahar.side +
+                      " bet · " +
+                      (r.andarBahar.winner
+                        ? r.andarBahar.winner + " matched"
+                        : "In play")
+                    : r.blackjack
+                      ? r.blackjack.hands.map((h) => h.total).join(" / ") +
+                        " vs " +
+                        r.blackjack.dealerTotal
+                      : r.dice
+                        ? r.dice.rolled?.length
+                          ? [r.dice.face, ...r.dice.rolled].join(" + ") +
+                            " = " +
+                            r.dice.total
+                          : "Locked " + r.dice.face
+                        : r.pattern + " vs " + r.house}{" "}
                   ·{" "}
                   {new Date(r.created).toLocaleTimeString([], {
                     hour: "2-digit",
@@ -193,7 +201,9 @@ function Collection({ play, preview, expanded = false }) {
               onClick={() => (g.route ? play(g.route) : preview(g.id))}
             >
               <div className="card-art">
-                {g.id === "blackjack" ? (
+                {g.id === "andar-bahar" ? (
+                  <AndarArt />
+                ) : g.id === "blackjack" ? (
                   <BlackjackArt />
                 ) : (
                   <img src={"/art/" + g.id + ".webp"} alt="" />
@@ -320,7 +330,7 @@ function App() {
     setModal(m);
     if (m === "limits") setLimit(String((state?.limit || 0) / 100));
   };
-  async function act(a) {
+  async function act(a, present) {
     if (locked.current) return null;
     locked.current = true;
     setBusy(true);
@@ -330,8 +340,12 @@ function App() {
       pending.current = { signature, key: crypto.randomUUID() };
     try {
       const s = await api("action", a, pending.current.key);
-      setState(s);
       pending.current = null;
+      try {
+        await present?.(s);
+      } finally {
+        setState(s);
+      }
       return s;
     } catch (e) {
       setError(e.message);
@@ -356,6 +370,7 @@ function App() {
     games.find((g) => g.id === active?.game)?.route || "table";
   const GameTable = {
     blackjack: BlackjackTable,
+    "andar-bahar": AndarBaharTable,
     "lock-roll": DiceTable,
     table: Table,
   }[page];
@@ -401,11 +416,13 @@ function App() {
             <button
               onClick={() =>
                 open(
-                  page === "blackjack"
-                    ? "blackjack-guide"
-                    : page === "lock-roll"
-                      ? "dice-guide"
-                      : "guide",
+                  page === "andar-bahar"
+                    ? "andar-guide"
+                    : page === "blackjack"
+                      ? "blackjack-guide"
+                      : page === "lock-roll"
+                        ? "dice-guide"
+                        : "guide",
                 )
               }
             >
@@ -570,6 +587,8 @@ function App() {
                 Back to the arcade
               </button>
             </>
+          ) : modal === "andar-guide" ? (
+            <AndarGuide />
           ) : modal === "blackjack-guide" ? (
             <BlackjackGuide />
           ) : modal === "dice-guide" ? (

@@ -192,3 +192,67 @@ test("blackjack keeps the hole card private and settles each wager once", async 
     s.balance,
   );
 });
+
+test("Andar Bahar binds the shown card, stake and side to one wallet and reveals once per version", async () => {
+  const a = await guest(),
+    other = await guest();
+  assert.equal((await a("andar-offer", { stake: 0 }))[0], 400);
+  const [ok, old] = await a("andar-offer", { stake: 10 });
+  assert.equal(ok, 200);
+  const [, offer] = await a("andar-offer", { stake: 25 });
+  assert.equal(offer.middle, old.middle);
+  assert.deepEqual((await a("andar-offer", { stake: 25 }))[1], offer);
+  assert.deepEqual(
+    offer.options.map((p) => p.gross),
+    [4750, 5000],
+  );
+  const bet = { kind: "andar-place", side: "Andar", quote: offer.id };
+  assert.equal((await other("action", bet))[0], 409);
+  assert.equal((await a("action", { ...bet, quote: old.id }))[0], 409);
+  assert.equal((await a("action", { ...bet, side: "both" }))[0], 409);
+  const key = randomUUID();
+  const [open, replay] = await Promise.all([
+    a("action", bet, key),
+    a("action", bet, key),
+  ]);
+  assert.equal(open[0], 200);
+  assert.deepEqual(replay, open);
+  let state = open[1];
+  const r = state.active;
+  assert.equal(r.andarBahar.middle, offer.middle);
+  assert.deepEqual(r.andarBahar.drawn, []);
+  assert.equal(r.gross, offer.options[0].gross);
+  assert.equal(state.balance, 97500);
+  const step = { kind: "andar-next", round: r.id, version: 0 };
+  assert.equal((await other("action", step))[0], 409);
+  assert.equal((await a("action", { ...step, kind: "hit" }))[0], 409);
+  assert.equal((await a("action", { kind: "deal", stake: 1 }))[0], 409);
+  const race = await Promise.all([a("action", step), a("action", step)]);
+  assert.deepEqual(race.map(([s]) => s).sort(), [200, 409]);
+  state = race.find(([s]) => s === 200)[1];
+  while (state.active) {
+    const active = state.active,
+      cards = active.andarBahar.drawn;
+    assert.equal(active.version, cards.length);
+    assert(cards.length < 49);
+    assert(cards.every((c) => c % 13 !== offer.middle % 13));
+    assert.equal(active.andarBahar.winner, undefined);
+    if (cards.length === 1)
+      assert.deepEqual((await a("state"))[1].active, active);
+    const [ok, next] = await a("action", { ...step, version: active.version });
+    assert.equal(ok, 200);
+    state = next;
+  }
+  assert.equal(state.history.length, 1);
+  const receipt = state.history[0],
+    h = receipt.andarBahar;
+  assert.equal(new Set([h.middle, ...h.drawn]).size, 1 + h.drawn.length);
+  assert.equal(h.drawn.at(-1) % 13, h.middle % 13);
+  assert.equal(h.winner, h.drawn.length % 2 ? "Andar" : "Bahar");
+  assert.equal(receipt.paid, h.winner === h.side ? 4750 : 0);
+  assert.equal(state.balance, 97500 + receipt.paid);
+  assert.equal(
+    (await a("action", { ...step, version: receipt.version }))[0],
+    409,
+  );
+});

@@ -48,3 +48,10 @@ BEGIN
    ADD CONSTRAINT rounds_status_v2 CHECK(status IN ('active','won','lost','cashed','push'));
  END IF;
 END $$;
+
+ALTER TABLE rounds ADD COLUMN IF NOT EXISTS andar_bahar_state jsonb;
+CREATE TABLE IF NOT EXISTS andar_offers (
+ player_id text PRIMARY KEY REFERENCES players(id), id text UNIQUE NOT NULL,
+ middle smallint NOT NULL CHECK(middle BETWEEN 0 AND 51),
+ stake bigint NOT NULL CHECK(stake BETWEEN 100 AND 50000)
+);

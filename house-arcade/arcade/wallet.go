@@ -19,25 +19,26 @@ func (e rejection) Error() string { return e.msg }
 func refuse(s string) error       { return rejection{s} }
 
 type round struct {
-	Blackjack *blackjackView `json:"blackjack,omitempty"`
-	cards     *blackjackState
-	Game      string    `json:"game"`
-	Dice      *diceHand `json:"dice,omitempty"`
-	ID        string    `json:"id"`
-	Pattern   string    `json:"pattern"`
-	House     string    `json:"house"`
-	Stake     int64     `json:"stake"`
-	Gross     int64     `json:"gross"`
-	Flips     string    `json:"flips"`
-	Version   int       `json:"version"`
-	Status    string    `json:"status"`
-	Paid      int64     `json:"paid"`
-	Created   time.Time `json:"created"`
-	Cash      int64     `json:"cash"`
-	Net       int64     `json:"net"`
+	AndarBahar *andarHand     `json:"andarBahar,omitempty"`
+	Blackjack  *blackjackView `json:"blackjack,omitempty"`
+	cards      *blackjackState
+	Game       string    `json:"game"`
+	Dice       *diceHand `json:"dice,omitempty"`
+	ID         string    `json:"id"`
+	Pattern    string    `json:"pattern"`
+	House      string    `json:"house"`
+	Stake      int64     `json:"stake"`
+	Gross      int64     `json:"gross"`
+	Flips      string    `json:"flips"`
+	Version    int       `json:"version"`
+	Status     string    `json:"status"`
+	Paid       int64     `json:"paid"`
+	Created    time.Time `json:"created"`
+	Cash       int64     `json:"cash"`
+	Net        int64     `json:"net"`
 }
 
-const roundFields = "id,pattern,house_pattern,stake,gross,flips,version,status,paid,created_at,game,locked_die,rolled_dice,blackjack_state"
+const roundFields = "id,pattern,house_pattern,stake,gross,flips,version,status,paid,created_at,game,locked_die,rolled_dice,blackjack_state,andar_bahar_state"
 
 type scanner interface{ Scan(...any) error }
 
@@ -45,10 +46,16 @@ func readRound(s scanner) (round, error) {
 	var r round
 	var face int64
 	var rolled pq.Int64Array
-	var stored []byte
-	err := s.Scan(&r.ID, &r.Pattern, &r.House, &r.Stake, &r.Gross, &r.Flips, &r.Version, &r.Status, &r.Paid, &r.Created, &r.Game, &face, &rolled, &stored)
+	var stored, andarStored []byte
+	err := s.Scan(&r.ID, &r.Pattern, &r.House, &r.Stake, &r.Gross, &r.Flips, &r.Version, &r.Status, &r.Paid, &r.Created, &r.Game, &face, &rolled, &stored, &andarStored)
 	if err != nil {
 		return r, err
+	}
+	if r.Game == andarGame {
+		r.AndarBahar = new(andarHand)
+		if err := json.Unmarshal(andarStored, r.AndarBahar); err != nil {
+			return r, err
+		}
 	}
 	if r.Game == diceGame {
 		r.Dice = &diceHand{dicePrice: priceDie(face, r.Stake), Rolled: rolled}
@@ -83,6 +90,7 @@ type quote struct {
 	Expires    time.Time `json:"expires"`
 }
 type action struct {
+	Side    string `json:"side,omitempty"`
 	Stake   int64  `json:"stake,omitempty"`
 	Die     int64  `json:"die,omitempty"`
 	Kind    string `json:"kind"`
@@ -159,24 +167,8 @@ func place(tx *sql.Tx, id string, a action) error {
 	if err != nil {
 		return err
 	}
-	var live bool
-	if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM rounds WHERE player_id=$1 AND status='active')", id).Scan(&live); err != nil {
-		return err
-	}
-	if live {
-		return refuse("Finish your active round first.")
-	}
-	if err = checkExposure(tx, id, stake); err != nil {
-		return err
-	}
-	rid, err := randomID(16)
+	rid, err := openRound(tx, id, stake, gross)
 	if err != nil {
-		return err
-	}
-	if _, err = tx.Exec("INSERT INTO pockets(id,balance) VALUES($1,0)", rid); err != nil {
-		return err
-	}
-	if err = fundRound(tx, id, rid, stake, gross); err != nil {
 		return err
 	}
 	var cards *blackjackState
@@ -199,6 +191,29 @@ func place(tx *sql.Tx, id string, a action) error {
 	r := round{ID: rid, Stake: stake, Gross: gross, Status: "active"}
 	cards.settle(&r)
 	return saveRound(tx, id, r, nil)
+}
+func openRound(tx *sql.Tx, id string, stake, gross int64) (string, error) {
+	var live bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM rounds WHERE player_id=$1 AND status='active')", id).Scan(&live); err != nil {
+		return "", err
+	}
+	if live {
+		return "", refuse("Finish your active round first.")
+	}
+	if err := checkExposure(tx, id, stake); err != nil {
+		return "", err
+	}
+	rid, err := randomID(16)
+	if err != nil {
+		return "", err
+	}
+	if _, err = tx.Exec("INSERT INTO pockets(id,balance) VALUES($1,0)", rid); err != nil {
+		return "", err
+	}
+	if err = fundRound(tx, id, rid, stake, gross); err != nil {
+		return "", err
+	}
+	return rid, nil
 }
 func checkExposure(tx *sql.Tx, id string, stake int64) error {
 	loss, limit, err := today(tx, id)
@@ -226,6 +241,9 @@ func play(tx *sql.Tx, id string, a action) error {
 	}
 	if r.Status != "active" || r.Version != a.Version {
 		return refuse("The table has moved on. Your current round has been restored.")
+	}
+	if r.Game == andarGame {
+		return playAndar(tx, id, r, a.Kind)
 	}
 	if r.Game == blackjackGame {
 		if !slices.Contains(r.Blackjack.Moves, a.Kind) {
@@ -317,9 +335,11 @@ func saveRound(tx *sql.Tx, id string, r round, rolled pq.Int64Array) error {
 }
 func perform(tx *sql.Tx, id string, a action) error {
 	switch a.Kind {
+	case "andar-place":
+		return placeAndar(tx, id, a)
 	case "place", "deal":
 		return place(tx, id, a)
-	case "cash", "flip", "roll", "hit", "stand", "double", "split":
+	case "cash", "flip", "roll", "hit", "stand", "double", "split", "andar-next":
 		return play(tx, id, a)
 	case "refill":
 		res, err := tx.Exec("UPDATE players SET refilled_on=(now() AT TIME ZONE 'UTC')::date WHERE id=$1 AND refilled_on IS DISTINCT FROM (now() AT TIME ZONE 'UTC')::date", id)

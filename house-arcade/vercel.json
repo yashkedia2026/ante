@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/api/:endpoint(session|state|action|quote|dice-deal)",
+      "source": "/api/:endpoint(session|state|action|quote|dice-deal|andar-offer)",
       "destination": "/api/backend?endpoint=:endpoint"
     }
   ],

@@ -1,26 +1,11 @@
 import React, { useState } from "react";
 import { ArrowLeft, Info, Spade, Volume2, VolumeX } from "lucide-react";
 import { points } from "./api";
-import { playCardSlide } from "./tableSound";
+import { Card } from "./Card";
+import { useCardSequence } from "./useCardSequence";
+import { blackjackFrames } from "./blackjackFrames";
 import "./blackjack.css";
 
-const ranks = [
-  "A",
-  "2",
-  "3",
-  "4",
-  "5",
-  "6",
-  "7",
-  "8",
-  "9",
-  "10",
-  "J",
-  "Q",
-  "K",
-];
-const suits = ["♠", "♥", "♣", "♦"];
-const suitNames = ["spades", "hearts", "clubs", "diamonds"];
 const moves = { hit: "Hit", stand: "Stand", double: "Double", split: "Split" };
 const results = {
   blackjack: "Blackjack",
@@ -29,38 +14,6 @@ const results = {
   bust: "Bust",
   push: "Push",
 };
-
-function Card({ card, back = false }) {
-  if (back)
-    return (
-      <span
-        className="playing-card card-back"
-        role="img"
-        aria-label="Face-down card"
-      >
-        <i>♠</i>
-      </span>
-    );
-  const suit = Math.floor(card / 13);
-  const rank = ranks[card % 13];
-  return (
-    <span
-      className={"playing-card card-front" + (suit % 2 ? " red-suit" : "")}
-      role="img"
-      aria-label={rank + " of " + suitNames[suit]}
-    >
-      <span className="card-corner">
-        {rank}
-        <small>{suits[suit]}</small>
-      </span>
-      <b className="card-suit">{suits[suit]}</b>
-      <span className="card-corner reverse">
-        {rank}
-        <small>{suits[suit]}</small>
-      </span>
-    </span>
-  );
-}
 
 export function BlackjackArt() {
   return (
@@ -72,7 +25,17 @@ export function BlackjackArt() {
     </div>
   );
 }
-function Hand({ name, cards, hidden, total, soft, active, result }) {
+function Hand({
+  name,
+  cards,
+  hidden,
+  total,
+  soft,
+  active,
+  result,
+  arriving,
+  turnHole,
+}) {
   return (
     <section
       className={"bj-hand" + (active ? " acting" : "")}
@@ -90,9 +53,24 @@ function Hand({ name, cards, hidden, total, soft, active, result }) {
       </div>
       <div className="bj-cards">
         {cards?.map((card, i) => (
-          <Card card={card} key={i + "-" + card} />
+          <Card
+            card={card}
+            key={i + "-" + card}
+            motion={
+              i === arriving
+                ? turnHole
+                  ? "card-turnover"
+                  : "card-incoming"
+                : ""
+            }
+          />
         ))}
-        {hidden && <Card back />}
+        {hidden && (
+          <Card
+            back
+            motion={arriving === cards.length ? "card-incoming" : ""}
+          />
+        )}
         {!cards && (
           <span className="card-outline" aria-hidden="true">
             ♤
@@ -115,7 +93,9 @@ export function BlackjackTable({
   const [stake, setStake] = useState("25");
   const [dismissed, setDismissed] = useState(null);
   const latest = state.history[0];
+  const { frame, present, tableRef, showTable } = useCardSequence(sound);
   const round =
+    frame?.round ||
     state.active ||
     (latest?.game === "blackjack" && latest.id !== dismissed ? latest : null);
   const hand = round?.blackjack;
@@ -124,27 +104,33 @@ export function BlackjackTable({
   const receipt = round && !live;
   async function play(kind) {
     if (busy) return;
-    const data = await act(
+    await act(
       kind === "deal"
         ? { kind, stake: Number(stake) }
         : { kind, round: round.id, version: round.version },
+      (data) => {
+        showTable();
+        const next = data.active || data.history[0];
+        return present(blackjackFrames(kind, round, next));
+      },
     );
-    if (data && sound) playCardSlide();
   }
   const remaining = Math.min(
     state.balance,
     state.limit - state.loss - (round?.stake || 0),
   );
   const current = live ? hand.hands[hand.turn] : null;
-  const caption = live
-    ? hand.hands.length === 2
-      ? `Play hand ${hand.turn + 1} of 2`
-      : "Your move"
-    : receipt
-      ? hand.hands.length === 1 && hand.hands[0].result === "blackjack"
-        ? "Blackjack!"
-        : { won: "You win", lost: "Dealer wins", push: "Push" }[round.status]
-      : "Blackjack pays 3 to 2";
+  const caption =
+    frame?.caption ||
+    (live
+      ? hand.hands.length === 2
+        ? `Play hand ${hand.turn + 1} of 2`
+        : "Your move"
+      : receipt
+        ? hand.hands.length === 1 && hand.hands[0].result === "blackjack"
+          ? "Blackjack!"
+          : { won: "You win", lost: "Dealer wins", push: "Push" }[round.status]
+        : "Blackjack pays 3 to 2");
   return (
     <section className="table-page">
       <button className="back" onClick={() => go("lobby")}>
@@ -173,10 +159,12 @@ export function BlackjackTable({
         </div>
       </div>
       <div className="game-layout">
-        <div className="bj-felt" key={round?.id || "waiting"}>
+        <div className="bj-felt" ref={tableRef} data-card-table>
           <div className="dealer-rail">
             <Hand
               name="Dealer"
+              arriving={frame?.target === "dealer" ? frame.index : null}
+              turnHole={frame?.hole}
               cards={hand?.dealer}
               hidden={hand?.hidden}
               total={hand?.dealerTotal}
@@ -184,8 +172,9 @@ export function BlackjackTable({
             />
             <button
               className="card-shoe"
+              data-card-origin
               aria-label="Draw a card (Hit)"
-              disabled={!live || busy}
+              disabled={!live || busy || !!frame}
               onClick={() => play("hit")}
             >
               <Card back />
@@ -201,6 +190,7 @@ export function BlackjackTable({
               hand.hands.map((h, i) => (
                 <Hand
                   key={i}
+                  arriving={frame?.target === i ? frame.index : null}
                   name={hand.hands.length === 1 ? "Your hand" : `Hand ${i + 1}`}
                   cards={h.cards}
                   total={h.total}

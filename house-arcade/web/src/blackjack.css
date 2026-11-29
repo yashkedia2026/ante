@@ -72,74 +72,8 @@
   padding-right: 12px;
   min-height: 80px;
 }
-.playing-card,
-.card-outline {
-  width: clamp(44px, 5.2vw, 62px);
-  aspect-ratio: 0.7;
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  border-radius: 6px;
-  position: relative;
-}
 .bj-cards .playing-card {
   margin-right: -12px;
-  animation: bj-deal 0.28s cubic-bezier(0.2, 0.67, 0.25, 1) backwards;
-}
-.bj-cards .playing-card:nth-child(2) {
-  animation-delay: 0.07s;
-}
-.card-front {
-  color: #203331;
-  background: linear-gradient(135deg, #fffbed, #ece4cc);
-  border: 1px solid #e3d8bc;
-  box-shadow: 1px 3px 6px #07231f77;
-}
-.card-front.red-suit {
-  color: #ac3b3d;
-}
-.card-corner {
-  position: absolute;
-  left: 7%;
-  top: 4%;
-  display: grid;
-  justify-items: center;
-  font:
-    700 clamp(0.83rem, 1.4vw, 1.12rem)/0.95 Georgia,
-    serif;
-}
-.card-corner small {
-  font-size: 0.66em;
-}
-.card-corner.reverse {
-  top: auto;
-  left: auto;
-  bottom: 4%;
-  right: 7%;
-  transform: rotate(180deg);
-}
-.card-suit {
-  font:
-    normal clamp(1.7rem, 3vw, 2.4rem)/1 Georgia,
-    serif;
-}
-.card-back {
-  background:
-    repeating-linear-gradient(45deg, transparent 0 4px, #c6aa7c50 4px 5px),
-    repeating-linear-gradient(-45deg, #61363b 0 4px, #ba947666 4px 5px);
-  border: 3px solid #e2d5b6;
-  box-shadow:
-    inset 0 0 0 2px #713f43,
-    1px 3px 5px #041e1a66;
-}
-.card-back i {
-  font:
-    normal 1.2rem Georgia,
-    serif;
-  color: #f0d4a0;
-  background: #67383c;
-  border-radius: 50%;
-  padding: 2px 5px;
 }
 .card-outline {
   border: 1px dashed #abc5ac65;
@@ -238,17 +172,6 @@
 .cover-cards .playing-card + .playing-card {
   margin-left: -12%;
   transform: translateY(-3%) rotate(16deg);
-}
-@keyframes bj-deal {
-  from {
-    opacity: 0.3;
-    transform: translate(22px, -19px) perspective(280px) rotateY(60deg)
-      rotateZ(8deg);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 @media (max-width: 600px) {
   .bj-felt {

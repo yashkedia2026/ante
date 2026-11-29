@@ -60,7 +60,7 @@ func ServeHosted(w http.ResponseWriter, r *http.Request) {
 		route = r.URL.Query().Get("endpoint")
 	}
 	switch route {
-	case "session", "state", "quote", "action", "dice-deal":
+	case "session", "state", "quote", "action", "dice-deal", "andar-offer":
 	default:
 		problem(w, 404, "Unknown endpoint.")
 		return

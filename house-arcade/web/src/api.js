@@ -55,6 +55,13 @@ export const games = [
       "Play against the dealer. Get closer to 21 without going bust.",
   },
   {
+    id: "andar-bahar",
+    route: "andar-bahar",
+    name: "Andar Bahar",
+    type: "Card game",
+    description: "Pick which pile will match the middle card first.",
+  },
+  {
     id: "numberline",
     name: "Numberline",
     type: "Number game",

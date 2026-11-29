@@ -20,19 +20,34 @@ type blackjackHand struct {
 	Bet    int64  `json:"bet"`
 	Result string `json:"result,omitempty"`
 }
+type cardCount struct {
+	Total int  `json:"total"`
+	Soft  bool `json:"soft"`
+}
+
+func visibleCounts(cards []int) []cardCount {
+	counts := make([]cardCount, len(cards))
+	for i := range cards {
+		counts[i].Total, counts[i].Soft = countCards(cards[:i+1])
+	}
+	return counts
+}
+
 type shownHand struct {
+	Counts []cardCount `json:"counts"`
 	blackjackHand
 	Total int  `json:"total"`
 	Soft  bool `json:"soft"`
 }
 type blackjackView struct {
-	Dealer      []int       `json:"dealer"`
-	DealerTotal int         `json:"dealerTotal"`
-	DealerSoft  bool        `json:"dealerSoft"`
-	Hidden      bool        `json:"hidden"`
-	Hands       []shownHand `json:"hands"`
-	Turn        int         `json:"turn"`
-	Moves       []string    `json:"moves"`
+	DealerCounts []cardCount `json:"dealerCounts"`
+	Dealer       []int       `json:"dealer"`
+	DealerTotal  int         `json:"dealerTotal"`
+	DealerSoft   bool        `json:"dealerSoft"`
+	Hidden       bool        `json:"hidden"`
+	Hands        []shownHand `json:"hands"`
+	Turn         int         `json:"turn"`
+	Moves        []string    `json:"moves"`
 }
 
 func newBlackjack(stake int64) (*blackjackState, error) {
@@ -111,10 +126,10 @@ func (b *blackjackState) view() *blackjackView {
 		dealer = dealer[:1]
 	}
 	total, soft := countCards(dealer)
-	v := &blackjackView{Dealer: dealer, DealerTotal: total, DealerSoft: soft, Hidden: hidden, Turn: b.Turn, Moves: b.moves()}
+	v := &blackjackView{DealerCounts: visibleCounts(dealer), Dealer: dealer, DealerTotal: total, DealerSoft: soft, Hidden: hidden, Turn: b.Turn, Moves: b.moves()}
 	for _, h := range b.Hands {
 		value, soft := countCards(h.Cards)
-		v.Hands = append(v.Hands, shownHand{h, value, soft})
+		v.Hands = append(v.Hands, shownHand{blackjackHand: h, Total: value, Soft: soft, Counts: visibleCounts(h.Cards)})
 	}
 	return v
 }

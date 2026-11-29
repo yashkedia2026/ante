@@ -185,7 +185,7 @@ func (app *application) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
-	case "/api/dice-deal":
+	case "/api/dice-deal", "/api/andar-offer":
 		var req struct {
 			Stake int64 `json:"stake"`
 		}
@@ -196,7 +196,12 @@ func (app *application) api(w http.ResponseWriter, r *http.Request) {
 			problem(w, 400, "Choose a whole-point bet from 1 to 500.")
 			return
 		}
-		offer, err := offerDice(tx, id, req.Stake*100)
+		var offer any
+		if r.URL.Path == "/api/andar-offer" {
+			offer, err = offerAndar(tx, id, req.Stake*100)
+		} else {
+			offer, err = offerDice(tx, id, req.Stake*100)
+		}
 		if err == nil {
 			err = tx.Commit()
 		}
@@ -254,7 +259,7 @@ func (app *application) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, sql.ErrNoRows) {
-			if app.paused.Load() && (a.Kind == "place" || a.Kind == "deal" || a.Kind == "double" || a.Kind == "split") {
+			if app.paused.Load() && (a.Kind == "place" || a.Kind == "andar-place" || a.Kind == "deal" || a.Kind == "double" || a.Kind == "split") {
 				problem(w, 503, "New bets are paused for a wallet check.")
 				return
 			}

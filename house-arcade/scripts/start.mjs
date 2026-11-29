@@ -65,11 +65,11 @@ try {
     }
     await owner.query(`GRANT USAGE ON SCHEMA public TO ante_app;
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO ante_app;
-      GRANT INSERT ON pockets,players,ledger,quotes,rounds,requests,dice_deals TO ante_app;
+      GRANT INSERT ON pockets,players,ledger,quotes,rounds,requests,dice_deals,andar_offers TO ante_app;
       GRANT UPDATE(balance) ON pockets TO ante_app;
       GRANT UPDATE(refilled_on,limit_day,loss_limit) ON players TO ante_app;
-      GRANT UPDATE,DELETE ON quotes,dice_deals TO ante_app;
-      GRANT UPDATE(flips,rolled_dice,blackjack_state,stake,gross,version,status,paid,settled_at) ON rounds TO ante_app;
+      GRANT UPDATE,DELETE ON quotes,dice_deals,andar_offers TO ante_app;
+      GRANT UPDATE(flips,rolled_dice,blackjack_state,andar_bahar_state,stake,gross,version,status,paid,settled_at) ON rounds TO ante_app;
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ante_app`);
   } finally {
     await owner.end();

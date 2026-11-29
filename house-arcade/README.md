@@ -1,6 +1,6 @@
 # Ante Originals
 
-Ante is a local, single-player casino arcade for free, nonredeemable points. Penney’s Game, Lock & Roll and Blackjack are playable. The other four lobby cards preview future games.
+Ante is a local, single-player casino arcade for free, nonredeemable points. Penney’s Game, Lock & Roll, Blackjack and Andar Bahar are playable. The other four lobby cards preview future games.
 
 ## Run
 
@@ -25,6 +25,8 @@ Choose three heads or tails and a whole-point stake between 1 and 500. The serve
 In Lock & Roll, the server offers three distinct dice. Drag one into the socket or tap to select it, then confirm the quoted bet. Swipe up on the cup or use Roll dice. Two independent fair six-sided dice complete the roll. A total of exactly 12 wins. The quoted payout includes the stake and is rounded down to a hundredth of a point when needed.
 
 In Blackjack, place a point bet against the dealer. Hit, stand, double on the first two cards, or split equal-value cards once. The server shuffles six decks per round, checks for opening blackjacks and stands on soft 17. Naturals pay 3:2, other wins pay even money and pushes return the stake. Split aces receive one additional card each. The remaining shoe and dealer hole card stay server-side during play.
+
+In Andar Bahar, the dealer exposes a middle card before the bet. Choose a side. Cards are drawn uniformly without replacement, alternating from Andar until the first rank match. Andar returns 1.90× the stake and Bahar returns 2.00×. Pause to reveal one card at a time. A reload restores the deal.
 
 ## Vercel
 
