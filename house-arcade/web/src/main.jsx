@@ -22,6 +22,7 @@ import "@fontsource-variable/dm-sans/wght.css";
 import { api, games, points } from "./api";
 import { setTableSound } from "./tableSound";
 import { Table } from "./Table";
+import { BlackjackArt, BlackjackGuide, BlackjackTable } from "./BlackjackTable";
 import { DiceTable } from "./DiceTable";
 import "./style.css";
 
@@ -30,6 +31,7 @@ const labels = {
   originals: "Ante Originals",
   table: "Penney’s Game",
   "lock-roll": "Lock & Roll",
+  blackjack: "Blackjack",
   bets: "My bets",
   wallet: "Wallet",
 };
@@ -112,16 +114,20 @@ function BetList({ state, compact = false, go }) {
             <div className="bet-row" key={r.id}>
               <span>
                 <strong>
-                  {r.game === "lock-roll" ? "Lock & Roll" : "Penney’s Game"}
+                  {games.find((g) => g.id === r.game)?.name || labels.table}
                 </strong>
                 <small>
-                  {r.dice
-                    ? r.dice.rolled?.length
-                      ? [r.dice.face, ...r.dice.rolled].join(" + ") +
-                        " = " +
-                        r.dice.total
-                      : "Locked " + r.dice.face
-                    : r.pattern + " vs " + r.house}{" "}
+                  {r.blackjack
+                    ? r.blackjack.hands.map((h) => h.total).join(" / ") +
+                      " vs " +
+                      r.blackjack.dealerTotal
+                    : r.dice
+                      ? r.dice.rolled?.length
+                        ? [r.dice.face, ...r.dice.rolled].join(" + ") +
+                          " = " +
+                          r.dice.total
+                        : "Locked " + r.dice.face
+                      : r.pattern + " vs " + r.house}{" "}
                   ·{" "}
                   {new Date(r.created).toLocaleTimeString([], {
                     hour: "2-digit",
@@ -135,9 +141,11 @@ function BetList({ state, compact = false, go }) {
                   ? "In play"
                   : r.status === "cashed"
                     ? "Cash out"
-                    : r.status === "won"
-                      ? "Win"
-                      : "Loss"}
+                    : r.status === "push"
+                      ? "Push"
+                      : r.status === "won"
+                        ? "Win"
+                        : "Loss"}
                 <small>
                   {r.status === "active"
                     ? "Open round"
@@ -185,7 +193,11 @@ function Collection({ play, preview, expanded = false }) {
               onClick={() => (g.route ? play(g.route) : preview(g.id))}
             >
               <div className="card-art">
-                <img src={"/art/" + g.id + ".webp"} alt="" />
+                {g.id === "blackjack" ? (
+                  <BlackjackArt />
+                ) : (
+                  <img src={"/art/" + g.id + ".webp"} alt="" />
+                )}
                 <span className={"card-tag " + (g.route ? "live" : "")}>
                   {g.route ? "PLAY NOW" : "PREVIEW"}
                 </span>
@@ -340,8 +352,14 @@ function App() {
   const play = () => go("table");
   const preview = games.find((g) => g.id === modal);
   const active = state?.active;
-  const activeRoute = active?.game === "lock-roll" ? "lock-roll" : "table";
-  const atTable = page === "table" || page === "lock-roll";
+  const activeRoute =
+    games.find((g) => g.id === active?.game)?.route || "table";
+  const GameTable = {
+    blackjack: BlackjackTable,
+    "lock-roll": DiceTable,
+    table: Table,
+  }[page];
+  const atTable = games.some((g) => g.route === page);
   return (
     <div className="app">
       {drawer && (
@@ -382,7 +400,13 @@ function App() {
           <nav>
             <button
               onClick={() =>
-                open(page === "lock-roll" ? "dice-guide" : "guide")
+                open(
+                  page === "blackjack"
+                    ? "blackjack-guide"
+                    : page === "lock-roll"
+                      ? "dice-guide"
+                      : "guide",
+                )
               }
             >
               <BookOpen size={19} /> How to play
@@ -501,25 +525,16 @@ function App() {
                   Resume {labels[activeRoute]}
                 </button>
               </section>
-            ) : page === "lock-roll" ? (
-              <DiceTable
-                sound={sound}
-                toggleSound={toggleSound}
-                state={state}
-                act={act}
-                busy={busy}
-                go={go}
-                open={open}
-              />
             ) : (
-              <Table
+              <GameTable
+                key={page}
+                sound={sound}
+                toggleSound={toggleSound}
                 state={state}
                 act={act}
                 busy={busy}
                 go={go}
                 open={open}
-                sound={sound}
-                toggleSound={toggleSound}
               />
             ))}
           {page === "wallet" &&
@@ -555,6 +570,8 @@ function App() {
                 Back to the arcade
               </button>
             </>
+          ) : modal === "blackjack-guide" ? (
+            <BlackjackGuide />
           ) : modal === "dice-guide" ? (
             <>
               <div className="modal-icon">

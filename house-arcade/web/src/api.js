@@ -47,6 +47,14 @@ export const games = [
       "Lock a die and roll the other two. Hit exactly twelve to win.",
   },
   {
+    id: "blackjack",
+    route: "blackjack",
+    name: "Blackjack",
+    type: "Card game",
+    description:
+      "Play against the dealer. Get closer to 21 without going bust.",
+  },
+  {
     id: "numberline",
     name: "Numberline",
     type: "Number game",

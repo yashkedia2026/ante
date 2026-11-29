@@ -39,3 +39,12 @@ CREATE TABLE IF NOT EXISTS dice_deals (
  stake bigint NOT NULL CHECK(stake BETWEEN 100 AND 50000),
  expires_at timestamptz NOT NULL
 );
+
+ALTER TABLE rounds ADD COLUMN IF NOT EXISTS blackjack_state jsonb;
+DO $$
+BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='rounds'::regclass AND conname='rounds_status_v2') THEN
+  ALTER TABLE rounds DROP CONSTRAINT IF EXISTS rounds_status_check,
+   ADD CONSTRAINT rounds_status_v2 CHECK(status IN ('active','won','lost','cashed','push'));
+ END IF;
+END $$;

@@ -89,3 +89,21 @@ export function startThrowSound(kind, enabled) {
     },
   };
 }
+
+export function playCardSlide() {
+  if (!context || !noise || context.state !== "running") return;
+  const card = context.createBufferSource();
+  const filter = context.createBiquadFilter();
+  const gain = context.createGain();
+  const now = context.currentTime;
+  card.buffer = noise;
+  filter.type = "bandpass";
+  filter.frequency.setValueAtTime(2700, now);
+  filter.frequency.exponentialRampToValueAtTime(720, now + 0.14);
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(0.16, now + 0.025);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+  card.connect(filter).connect(gain).connect(output);
+  card.start();
+  card.stop(now + 0.15);
+}

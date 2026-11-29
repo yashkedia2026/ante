@@ -147,3 +147,48 @@ test("dice quotes, ownership, one-time rolls and wallet settlement", async () =>
   }
   assert.equal((await a("action", req))[0], 409);
 });
+
+test("blackjack keeps the hole card private and settles each wager once", async () => {
+  const a = await guest(),
+    b = await guest();
+  assert.equal((await a("action", { kind: "deal", stake: 501 }))[0], 409);
+  assert.equal((await a("action", { kind: "limit", limit: 20 }))[0], 200);
+  assert.equal((await a("action", { kind: "deal", stake: 21 }))[0], 409);
+  const bet = { kind: "deal", stake: 15 },
+    key = randomUUID();
+  const before = (await a("state"))[1];
+  const [first, replay] = await Promise.all([
+    a("action", bet, key),
+    a("action", bet, key),
+  ]);
+  assert.equal(first[0], 200);
+  assert.deepEqual(replay, first);
+  let s = first[1];
+  if (s.active) {
+    const r = s.active;
+    assert.equal(r.blackjack.dealer.length, 1);
+    assert.equal(r.blackjack.hidden, true);
+    assert.equal(r.blackjack.hands[0].cards.length, 2);
+    assert(!JSON.stringify(s).toLowerCase().includes('"shoe"'));
+    assert.deepEqual((await a("state"))[1].active, r);
+    const cmd = { kind: "stand", round: r.id, version: r.version };
+    assert.equal((await b("action", cmd))[0], 409);
+    for (const kind of ["flip", "roll", "cash", "double"])
+      assert.equal((await a("action", { ...cmd, kind }))[0], 409);
+    assert.equal((await a("action", bet))[0], 409);
+    const concurrent = await Promise.all([a("action", cmd), a("action", cmd)]);
+    assert.deepEqual(concurrent.map(([code]) => code).sort(), [200, 409]);
+    s = concurrent.find(([code]) => code === 200)[1];
+  }
+  assert.equal(s.active, null);
+  assert.equal(s.history.length, 1);
+  const receipt = s.history[0];
+  assert.equal(receipt.game, "blackjack");
+  assert.equal(receipt.blackjack.hidden, false);
+  assert(receipt.blackjack.dealer.length >= 2);
+  assert.equal(s.balance, before.balance - receipt.stake + receipt.paid);
+  assert.equal(
+    s.entries.reduce((sum, e) => sum + e.amount, 0),
+    s.balance,
+  );
+});
