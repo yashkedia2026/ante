@@ -1,5 +1,5 @@
 package main
 
-import arcade "ante.local/arcade"
+import "ante.local/arcade/arcade"
 
 func main() { arcade.RunLocal() }

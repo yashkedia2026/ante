@@ -1,8 +1,9 @@
 package handler
 
 import (
-	arcade "ante.local/arcade"
 	"net/http"
+
+	"ante.local/arcade/arcade"
 )
 
 func Handler(w http.ResponseWriter, r *http.Request) { arcade.ServeHosted(w, r) }
