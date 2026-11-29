@@ -1,14 +1,41 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronUp } from "lucide-react";
 
 const swipeDistance = 56;
 
-export function CoinReel({ round, live, busy, onFlip }) {
+export function CoinReel({ round, live, busy, motion, onFlip }) {
   const gesture = useRef(null);
   const [offset, setOffset] = useState(0);
   const flips = round?.flips || "";
-  const initialCount = useRef(flips.length);
-  const arrived = flips.length > initialCount.current;
+  const coin = useRef(null);
+  const spin = useRef(null);
+  const face = (motion?.result?.flips || flips).slice(-1) || "H";
+  const phase = motion?.phase || "rest";
+
+  useLayoutEffect(() => {
+    const node = coin.current;
+    // Read the actual angle so a slow request can land smoothly mid-revolution.
+    const matrix = new DOMMatrixReadOnly(getComputedStyle(node).transform);
+    const angle = (Math.atan2(matrix.m23, matrix.m22) * 180) / Math.PI;
+    spin.current?.cancel();
+    if (!motion || motion.reduced) return;
+    const landing = phase === "landing";
+    const target = face === "H" ? 0 : 180;
+    const distance = landing ? 360 + ((target - angle + 360) % 360) : 360;
+    spin.current = node.animate(
+      [
+        { transform: `rotateX(${angle}deg)` },
+        { transform: `rotateX(${angle + distance}deg)` },
+      ],
+      {
+        duration: landing ? 460 : 290,
+        iterations: landing ? 1 : Infinity,
+        easing: landing ? "cubic-bezier(.16,.48,.27,1)" : "linear",
+        fill: "forwards",
+      },
+    );
+  }, [motion, phase, face]);
+  useEffect(() => () => spin.current?.cancel(), []);
 
   function reset() {
     gesture.current = null;
@@ -45,7 +72,7 @@ export function CoinReel({ round, live, busy, onFlip }) {
     setOffset(Math.min(100, Math.max(0, up)));
   }
 
-  async function end(event) {
+  function end(event) {
     const origin = gesture.current;
     gesture.current = null;
     if (!origin) return;
@@ -65,12 +92,8 @@ export function CoinReel({ round, live, busy, onFlip }) {
       setOffset(0);
       return;
     }
-    setOffset(event.currentTarget.clientHeight);
-    try {
-      await onFlip();
-    } finally {
-      setOffset(0);
-    }
+    setOffset(0);
+    onFlip(Math.min(100, up));
   }
 
   return (
@@ -81,17 +104,42 @@ export function CoinReel({ round, live, busy, onFlip }) {
       onTouchEnd={end}
       onTouchCancel={reset}
     >
-      <div className="reel-window">
-        <div
-          key={flips.length}
-          className="reel-track"
-          data-dragging={!!gesture.current}
-          style={{ "--swipe-offset": `${-offset}px` }}
-        >
-          <div className={"coin-frame" + (arrived ? " arrived" : "")}>
-            <div className={"coin" + (arrived ? " turn" : "")}>
-              {flips.slice(-1) || "H"}
-            </div>
+      <div
+        className="coin-scene"
+        data-phase={phase}
+        style={{
+          "--grip-y": `${-(motion?.lift ?? offset) * 0.17}px`,
+          "--grip-tilt": `${-(motion?.lift ?? offset) * 0.26}deg`,
+        }}
+      >
+        <div className="coin-shadow" aria-hidden="true" />
+        <div className="coin-flight">
+          <div
+            ref={coin}
+            className="minted-coin"
+            role="img"
+            aria-label={
+              phase === "air"
+                ? "Coin in flight"
+                : face === "H"
+                  ? "Heads"
+                  : "Tails"
+            }
+            style={{ transform: `rotateX(${face === "H" ? 0 : 180}deg)` }}
+          >
+            {[-2, 0, 2].map((z) => (
+              <i
+                key={z}
+                className="coin-edge"
+                style={{ transform: `translateZ(${z}px)` }}
+              />
+            ))}
+            <span className="coin-face heads" aria-hidden="true">
+              H
+            </span>
+            <span className="coin-face tails" aria-hidden="true">
+              T
+            </span>
           </div>
         </div>
       </div>
@@ -99,7 +147,7 @@ export function CoinReel({ round, live, busy, onFlip }) {
         <span className="swipe-hint" aria-hidden="true">
           <ChevronUp size={15} />
           {busy
-            ? "One moment…"
+            ? "Flipping…"
             : offset >= swipeDistance
               ? "Release to flip"
               : "Swipe up to flip"}

@@ -8,6 +8,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { api, points } from "./api";
+import { useTableThrow } from "./useTableThrow";
 import { CoinReel } from "./CoinReel";
 
 function Tokens({ value, house = false }) {
@@ -26,9 +27,11 @@ export function Table({ state, act, busy, go, open, sound, toggleSound }) {
   const [quote, setQuote] = useState(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
-  const [last, setLast] = useState(null);
-  const round = state.active || last;
-  const live = state.active;
+  const [lastId, setLastId] = useState(null);
+  const { motion, toss } = useTableThrow("coin", sound);
+  const live = motion?.from || state.active;
+  const round = live || state.history.find((r) => r.id === lastId);
+  const locked = busy || !!motion;
   const rule = state.rules[round?.pattern || pattern];
   useEffect(() => {
     let current = true;
@@ -53,32 +56,19 @@ export function Table({ state, act, busy, go, open, sound, toggleSound }) {
       clearTimeout(timer);
     };
   }, [pattern, stake, round?.id, revision]);
-  async function command(kind) {
-    if (busy) return;
-    const a =
-      kind === "place"
-        ? { kind, quote: quote?.id }
-        : { kind, round: live?.id, version: live?.version };
-    const data = await act(a);
-    if (data?.active) setLast(null);
-    else if (data && live)
-      setLast(data.history.find((r) => r.id === live.id) || null);
-    else if (!data) setRevision((v) => v + 1);
-    if (sound && data && kind === "flip") {
-      try {
-        const ctx = new AudioContext(),
-          osc = ctx.createOscillator(),
-          gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.value = 540;
-        gain.gain.setValueAtTime(0.035, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.11);
-        osc.connect(gain).connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.12);
-        osc.onended = () => ctx.close();
-      } catch {}
+  async function command(kind, lift = 0) {
+    if (locked) return;
+    if (kind === "place") {
+      const data = await act({ kind, quote: quote?.id });
+      if (data?.active) setLastId(data.active.id);
+      else setRevision((v) => v + 1);
+      return;
     }
+    if (!live) return;
+    setLastId(live.id);
+    const request = () => act({ kind, round: live.id, version: live.version });
+    if (kind === "flip") await toss(live, request, lift);
+    else await request();
   }
   const face = round?.flips?.slice(-1) || "H";
   const settled = !!round && !live;
@@ -129,8 +119,9 @@ export function Table({ state, act, busy, go, open, sound, toggleSound }) {
             key={round?.id || "preview"}
             round={round}
             live={!!live}
-            busy={busy}
-            onFlip={() => command("flip")}
+            busy={locked}
+            motion={motion}
+            onFlip={(lift) => command("flip", lift)}
           />
           <div className="flip-history" aria-label="Flip history">
             {round?.flips ? (
@@ -252,21 +243,21 @@ export function Table({ state, act, busy, go, open, sound, toggleSound }) {
             </p>
           )}
           {settled ? (
-            <button className="gold wide" onClick={() => setLast(null)}>
+            <button className="gold wide" onClick={() => setLastId(null)}>
               New bet
             </button>
           ) : live ? (
             <>
               <button
                 className="gold wide"
-                disabled={busy}
+                disabled={locked}
                 onClick={() => command("flip")}
               >
                 <RotateCw size={17} /> Flip next coin
               </button>
               <button
                 className="secondary wide"
-                disabled={busy || !live.flips || live.cash <= 0}
+                disabled={locked || !live.flips || live.cash <= 0}
                 onClick={() => command("cash")}
               >
                 Cash out · {points(live.flips ? live.cash : 0)} pts

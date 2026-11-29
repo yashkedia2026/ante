@@ -20,6 +20,7 @@ import "@fontsource/barlow-condensed/latin-600.css";
 import "@fontsource/barlow-condensed/latin-700.css";
 import "@fontsource-variable/dm-sans/wght.css";
 import { api, games, points } from "./api";
+import { setTableSound } from "./tableSound";
 import { Table } from "./Table";
 import { DiceTable } from "./DiceTable";
 import "./style.css";
@@ -332,6 +333,10 @@ function App() {
       setBusy(false);
     }
   }
+  function toggleSound() {
+    setTableSound(!sound);
+    setSound(!sound);
+  }
   const play = () => go("table");
   const preview = games.find((g) => g.id === modal);
   const active = state?.active;
@@ -498,6 +503,8 @@ function App() {
               </section>
             ) : page === "lock-roll" ? (
               <DiceTable
+                sound={sound}
+                toggleSound={toggleSound}
                 state={state}
                 act={act}
                 busy={busy}
@@ -512,7 +519,7 @@ function App() {
                 go={go}
                 open={open}
                 sound={sound}
-                toggleSound={() => setSound((v) => !v)}
+                toggleSound={toggleSound}
               />
             ))}
           {page === "wallet" &&

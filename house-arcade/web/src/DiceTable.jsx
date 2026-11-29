@@ -1,6 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ChevronUp, Dices, Info, LockKeyhole } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronUp,
+  Dices,
+  Info,
+  LockKeyhole,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { api, points } from "./api";
+import { useTableThrow } from "./useTableThrow";
 import "./dice.css";
 
 const pips = [
@@ -21,7 +30,47 @@ function Die({ value }) {
     </span>
   );
 }
-function Cup({ busy, roll }) {
+// Front, top, right, left, bottom, back. Opposite sides add to seven.
+const orientations = [
+  "",
+  "",
+  "rotateX(90deg)",
+  "rotateY(90deg)",
+  "rotateY(-90deg)",
+  "rotateX(-90deg)",
+  "rotateY(180deg)",
+];
+const restAngles = [[], [0, 0], [-90, 0], [0, -90], [0, 90], [90, 0], [0, 180]];
+
+function RollingDie({ value }) {
+  const [x, y] = restAngles[value];
+  return (
+    <div
+      className="rolling-die"
+      role="img"
+      aria-label={`Rolled ${value}`}
+      style={{ "--rest-x": `${x}deg`, "--rest-y": `${y}deg` }}
+    >
+      <span className="die-shadow" />
+      <div className="die-path">
+        <div className="die-pose">
+          <div className="die-cube" aria-hidden="true">
+            {orientations.slice(1).map((rotation, index) => (
+              <div
+                key={index}
+                className="cube-side"
+                style={{ transform: `${rotation} translateZ(var(--half-die))` }}
+              >
+                <Die value={index + 1} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+function Cup({ busy, roll, motion, rolled }) {
   const finger = useRef(null);
   const [lift, setLift] = useState(0);
   function cancel() {
@@ -40,13 +89,14 @@ function Cup({ busy, roll }) {
       start.y - p.clientY >= 48 &&
       start.y - p.clientY > Math.abs(p.clientX - start.x) * 1.4
     )
-      roll();
+      roll(Math.min(68, start.y - p.clientY));
   }
   return (
     <div
       className="cup-control"
+      data-phase={motion?.phase || (rolled ? "settled" : "rest")}
       onTouchStart={(e) => {
-        if (e.touches.length !== 1 || busy) {
+        if (e.touches.length !== 1 || busy || rolled) {
           cancel();
           return;
         }
@@ -79,21 +129,36 @@ function Cup({ busy, roll }) {
       onTouchEnd={finish}
       onTouchCancel={cancel}
     >
+      {rolled && (
+        <div className="rolled-pair">
+          {rolled.map((value, i) => (
+            <RollingDie key={i} value={value} />
+          ))}
+        </div>
+      )}
       <div
+        className="cup-path"
         aria-hidden="true"
-        className={"leather-cup " + (busy ? "rolling" : "")}
-        style={{ "--lift": -lift + "px" }}
+        style={{ "--lift": -((motion?.lift ?? lift) * 0.46) + "px" }}
       >
-        <span>ANTE</span>
+        <div className="leather-cup">
+          <span>ANTE</span>
+        </div>
       </div>
-      <small className="cup-hint">
-        <ChevronUp size={14} />{" "}
-        {lift >= 48 ? "Release to roll" : "Swipe up to roll"}
-      </small>
+      {!rolled && (
+        <small className="cup-hint">
+          <ChevronUp size={14} />
+          {motion
+            ? "Rolling…"
+            : lift >= 48
+              ? "Release to roll"
+              : "Swipe up to roll"}
+        </small>
+      )}
     </div>
   );
 }
-export function DiceTable({ state, act, busy, go, open }) {
+export function DiceTable({ state, act, busy, go, open, sound, toggleSound }) {
   const [stake, setStake] = useState("25"),
     [offer, setOffer] = useState(null),
     [err, setErr] = useState(""),
@@ -103,7 +168,8 @@ export function DiceTable({ state, act, busy, go, open }) {
     [lastId, setLastId] = useState(null);
   const socket = useRef(null),
     pointer = useRef(null);
-  const live = state.active;
+  const { motion, toss } = useTableThrow("dice", sound);
+  const live = motion?.from || state.active;
   const round = live || state.history.find((r) => r.id === lastId);
   const validStake = /^[1-9]\d{0,2}$/.test(stake) && +stake <= 500;
   useEffect(() => {
@@ -182,10 +248,14 @@ export function DiceTable({ state, act, busy, go, open }) {
     if (data?.active) setLastId(data.active.id);
     else setRevision((n) => n + 1);
   }
-  async function roll() {
-    if (!live || busy) return;
+  function roll(lift = 0) {
+    if (!live || busy || motion) return;
     setLastId(live.id);
-    await act({ kind: "roll", round: live.id, version: live.version });
+    return toss(
+      live,
+      () => act({ kind: "roll", round: live.id, version: live.version }),
+      lift,
+    );
   }
   function newBet() {
     setOffer(null);
@@ -205,6 +275,12 @@ export function DiceTable({ state, act, busy, go, open }) {
           <h1>Lock &amp; Roll</h1>
         </div>
         <div className="tools">
+          <button
+            aria-label={sound ? "Mute sound" : "Enable sound"}
+            onClick={toggleSound}
+          >
+            {sound ? <Volume2 /> : <VolumeX />}
+          </button>
           <button
             aria-label="Dice game rules"
             onClick={() => open("dice-guide")}
@@ -277,33 +353,34 @@ export function DiceTable({ state, act, busy, go, open }) {
                 </span>
               )}
             </>
-          ) : live ? (
+          ) : (
             <>
               <div className="locked-face">
                 <Die value={option.face} />
                 <span>Locked die</span>
               </div>
-              <Cup busy={busy} roll={roll} />
-              <p className="dice-instruction">
-                Roll {option.need} with the other two dice.
-              </p>
-            </>
-          ) : (
-            <>
-              <div className="throw-result">
-                {[option.face, ...option.rolled].map((f, i) => (
-                  <div key={i}>
-                    <Die value={f} />
-                    <small>{i === 0 ? "Locked" : "Rolled"}</small>
-                  </div>
-                ))}
-              </div>
-              <div className="dice-result" role="status">
-                <strong>{option.total}</strong>
-                <span>
-                  {round.status === "won" ? "You hit 12" : "House wins"}
-                </span>
-              </div>
+              <Cup
+                busy={busy || !!motion || !live}
+                roll={roll}
+                motion={motion}
+                rolled={
+                  motion?.result?.dice.rolled ||
+                  (!live && option.rolled) ||
+                  null
+                }
+              />
+              {live ? (
+                <p className="dice-instruction">
+                  Roll {option.need} with the other two dice.
+                </p>
+              ) : (
+                <div className="dice-result" role="status">
+                  <strong>{option.total}</strong>
+                  <span>
+                    {round.status === "won" ? "You hit 12" : "House wins"}
+                  </span>
+                </div>
+              )}
             </>
           )}
           <div className="dice-preview" aria-live="polite">
@@ -401,7 +478,11 @@ export function DiceTable({ state, act, busy, go, open }) {
               Lock die &amp; place bet
             </button>
           ) : live ? (
-            <button className="gold wide" disabled={busy} onClick={roll}>
+            <button
+              className="gold wide"
+              disabled={busy || !!motion}
+              onClick={() => roll()}
+            >
               <Dices size={18} /> Roll dice
             </button>
           ) : (
