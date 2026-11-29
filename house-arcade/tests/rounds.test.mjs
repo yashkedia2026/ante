@@ -148,6 +148,47 @@ test("dice quotes, ownership, one-time rolls and wallet settlement", async () =>
   assert.equal((await a("action", req))[0], 409);
 });
 
+test("locking a die reveals it once and competing final choices settle one receipt", async () => {
+  const api = await guest();
+  const [, offer] = await api("dice-deal", { stake: 25 });
+  const selected = offer.options.reduce((best, o) =>
+    o.gross < best.gross ? o : best,
+  );
+  const bet = { kind: "dice-place", quote: offer.id, die: selected.face };
+  const key = randomUUID();
+  const [opening, replay] = await Promise.all([
+    api("action", bet, key),
+    api("action", bet, key),
+  ]);
+  assert.equal(opening[0], 200);
+  assert.deepEqual(replay, opening);
+  const s = opening[1];
+  assert.equal(s.balance, 97500);
+  const r = s.active || s.history[0];
+  assert.equal(r.dice.staged, true);
+  assert.equal(r.dice.rolled.length, 1);
+  assert.equal(r.dice.total, selected.face + r.dice.rolled[0]);
+  const final = { round: r.id, version: r.version };
+  assert.deepEqual((await api("state"))[1].active, s.active);
+  if (!s.active) {
+    assert.equal(r.status, "lost");
+    assert(12 - r.dice.total < 1 || 12 - r.dice.total > 6);
+    assert.equal((await api("action", { ...final, kind: "double" }))[0], 409);
+    return;
+  }
+  assert.equal(r.dice.decision.need, 12 - r.dice.total);
+  const decisions = await Promise.all(
+    ["cash", "double"].map((kind) => api("action", { ...final, kind })),
+  );
+  assert.deepEqual(decisions.map(([status]) => status).sort(), [200, 409]);
+  const settled = decisions.find(([status]) => status === 200)[1];
+  assert.equal(settled.history.length, 1);
+  const receipt = settled.history[0];
+  assert.equal(receipt.dice.rolled[0], r.dice.rolled[0]);
+  assert.equal(receipt.stake, receipt.status === "cashed" ? 2500 : 5000);
+  assert.equal(settled.balance, 100000 - receipt.stake + receipt.paid);
+});
+
 test("blackjack keeps the hole card private and settles each wager once", async () => {
   const a = await guest(),
     b = await guest();

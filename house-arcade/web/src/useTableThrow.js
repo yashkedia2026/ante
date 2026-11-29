@@ -30,10 +30,9 @@ export function useTableThrow(kind, sound) {
     let result;
     try {
       const data = await request();
-      result =
-        data?.active?.id === from.id
-          ? data.active
-          : data?.history.find((r) => r.id === from.id);
+      result = data?.active || data?.history[0];
+      if (from.id && result?.id !== from.id)
+        result = data?.history.find((r) => r.id === from.id);
     } finally {
       if (sequence.current === turn && !result) {
         turn.audio?.stop();
@@ -66,6 +65,7 @@ export function useTableThrow(kind, sound) {
         land,
         Math.max(0, 280 - (performance.now() - started)),
       );
+    return result;
   }
   return { motion, toss };
 }

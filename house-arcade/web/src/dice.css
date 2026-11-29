@@ -231,7 +231,7 @@
   --tumble-y: 200deg;
   position: relative;
   width: calc(var(--half-die) * 2);
-  aspect-ratio: 1;
+  height: calc(var(--half-die) * 2);
   perspective: 420px;
 }
 .rolling-die:nth-child(2) {
@@ -266,7 +266,8 @@
   border-radius: 6%;
   background: #ceb98d;
 }
-.cube-side .ivory-die {
+.cube-side .ivory-die,
+.resting-face .ivory-die {
   width: 100%;
   height: 100%;
   padding: 14%;
@@ -274,16 +275,24 @@
   border-radius: 8%;
   box-shadow: inset 0 0 4px #a38c62;
 }
+.resting-face {
+  width: 100%;
+  height: 100%;
+  border-radius: 10%;
+  box-shadow:
+    -2px 2px 0 #c7ad80,
+    -4px 4px 0 #ac9167;
+}
 .die-shadow {
   position: absolute;
   inset: 80% -9% -22%;
   border-radius: 50%;
   background: radial-gradient(ellipse, #160d14bb, transparent 71%);
 }
-.cup-control[data-phase="landing"] .die-cube {
+.rolling-die.arriving .die-cube {
   animation: tumble 460ms cubic-bezier(0.19, 0.49, 0.36, 1) both;
 }
-.cup-control[data-phase="landing"] .die-path {
+.rolling-die.arriving .die-path {
   animation: die-hop 460ms linear both;
 }
 .cup-control[data-phase="landing"]
@@ -323,6 +332,34 @@
   100% {
     transform: translate(0, 0);
   }
+}
+.cup-control:is([data-step="first"], [data-step="final"]) .rolled-pair {
+  display: grid;
+  grid-template-columns: repeat(2, calc(2 * var(--half-die)));
+}
+.cup-control[data-step="final"] .cup-path {
+  translate: 42px 0;
+}
+.cup-control[data-step="first"] .cup-path {
+  translate: -34px 0;
+}
+.live-dice-odds dd {
+  color: #f2cd91;
+}
+.dice-choices {
+  display: grid;
+  gap: 8px;
+}
+.dice-choices .wide {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 0;
+  text-align: left;
+}
+.dice-choices small {
+  font-size: 0.8rem;
+  font-weight: 500;
 }
 .dice-result {
   display: flex;

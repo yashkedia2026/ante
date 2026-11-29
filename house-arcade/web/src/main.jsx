@@ -603,12 +603,18 @@ function App() {
                   it. Each choice shows its odds and total payout.
                 </li>
                 <li>
-                  Confirm your point bet to lock the die. Swipe up on the cup or
-                  tap Roll dice.
+                  Lock your bet to roll the first die. If the final die can’t
+                  bring the total to 12, the round ends.
                 </li>
                 <li>
-                  The house rolls two fair six-sided dice. A total of exactly 12
-                  wins the quoted payout, including your stake.
+                  If 12 is still possible, one of six faces wins. Take the
+                  cash-out shown, or swipe the cup or tap Roll final die to play
+                  for your original payout.
+                </li>
+                <li>
+                  Double &amp; roll adds the same stake and rolls the final die.
+                  The extra stake pays 5.76× if you hit 12. All payouts shown
+                  include the returned stake.
                 </li>
               </ol>
               <button className="gold wide" onClick={() => go("lock-roll")}>

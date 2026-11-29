@@ -259,7 +259,7 @@ func (app *application) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, sql.ErrNoRows) {
-			if app.paused.Load() && (a.Kind == "place" || a.Kind == "andar-place" || a.Kind == "deal" || a.Kind == "double" || a.Kind == "split") {
+			if app.paused.Load() && (a.Kind == "place" || a.Kind == "dice-place" || a.Kind == "andar-place" || a.Kind == "deal" || a.Kind == "double" || a.Kind == "split") {
 				problem(w, 503, "New bets are paused for a wallet check.")
 				return
 			}

@@ -38,16 +38,17 @@ type round struct {
 	Net        int64     `json:"net"`
 }
 
-const roundFields = "id,pattern,house_pattern,stake,gross,flips,version,status,paid,created_at,game,locked_die,rolled_dice,blackjack_state,andar_bahar_state"
+const roundFields = "id,pattern,house_pattern,stake,gross,flips,version,status,paid,created_at,game,locked_die,rolled_dice,blackjack_state,andar_bahar_state,rules_version"
 
 type scanner interface{ Scan(...any) error }
 
 func readRound(s scanner) (round, error) {
 	var r round
 	var face int64
+	var rulesVersion int
 	var rolled pq.Int64Array
 	var stored, andarStored []byte
-	err := s.Scan(&r.ID, &r.Pattern, &r.House, &r.Stake, &r.Gross, &r.Flips, &r.Version, &r.Status, &r.Paid, &r.Created, &r.Game, &face, &rolled, &stored, &andarStored)
+	err := s.Scan(&r.ID, &r.Pattern, &r.House, &r.Stake, &r.Gross, &r.Flips, &r.Version, &r.Status, &r.Paid, &r.Created, &r.Game, &face, &rolled, &stored, &andarStored, &rulesVersion)
 	if err != nil {
 		return r, err
 	}
@@ -58,9 +59,19 @@ func readRound(s scanner) (round, error) {
 		}
 	}
 	if r.Game == diceGame {
-		r.Dice = &diceHand{dicePrice: priceDie(face, r.Stake), Rolled: rolled}
-		if len(rolled) == 2 {
-			r.Dice.Total = face + rolled[0] + rolled[1]
+		r.Dice = &diceHand{dicePrice: priceDie(face, r.Stake), Rolled: rolled, Staged: rulesVersion == 2}
+		r.Dice.Gross = r.Gross
+		if len(rolled) > 0 {
+			r.Dice.Total = face
+			for _, die := range rolled {
+				r.Dice.Total += die
+			}
+		}
+		if r.Dice.Staged && r.Status == "active" && len(rolled) == 1 {
+			r.Dice.Decision = quoteFinalDie(face, rolled[0], r.Stake, r.Gross)
+			if r.Dice.Decision != nil {
+				r.Cash = r.Dice.Decision.Cash
+			}
 		}
 	}
 	if r.Game == blackjackGame {
@@ -136,6 +147,9 @@ func today(tx *sql.Tx, id string) (loss, limit int64, err error) {
 	return
 }
 func place(tx *sql.Tx, id string, a action) error {
+	if a.Kind == "dice-place" || (a.Kind == "place" && a.Die != 0) {
+		return placeDice(tx, id, a)
+	}
 	var pattern, house string
 	var stake, gross int64
 	var err error
@@ -150,13 +164,6 @@ func place(tx *sql.Tx, id string, a action) error {
 		game = blackjackGame
 		stake = a.Stake * 100
 		gross = stake * 5 / 2
-	} else if a.Die != 0 {
-		if a.Die < 1 || a.Die > 6 {
-			return refuse("Choose one of the three offered dice.")
-		}
-		game = diceGame
-		err = tx.QueryRow("DELETE FROM dice_deals WHERE id=$1 AND player_id=$2 AND expires_at>now() AND $3=ANY(faces) RETURNING stake", a.Quote, id, a.Die).Scan(&stake)
-		gross = priceDie(a.Die, stake).Gross
 	} else {
 		err = tx.QueryRow("DELETE FROM quotes WHERE id=$1 AND player_id=$2 AND expires_at>now() AND rules_version=1 RETURNING pattern,stake,gross", a.Quote, id).Scan(&pattern, &stake, &gross)
 		house = rules[pattern].House
@@ -184,7 +191,7 @@ func place(tx *sql.Tx, id string, a action) error {
 		}
 		stored = sql.NullString{String: string(encoded), Valid: true}
 	}
-	_, err = tx.Exec("INSERT INTO rounds(id,player_id,pattern,house_pattern,stake,gross,rules_version,game,locked_die,blackjack_state) VALUES($1,$2,$3,$4,$5,$6,1,$7,$8,$9)", rid, id, pattern, house, stake, gross, game, a.Die, stored)
+	_, err = tx.Exec("INSERT INTO rounds(id,player_id,pattern,house_pattern,stake,gross,rules_version,game,blackjack_state) VALUES($1,$2,$3,$4,$5,$6,1,$7,$8)", rid, id, pattern, house, stake, gross, game, stored)
 	if err != nil || cards == nil || cards.Turn < len(cards.Hands) {
 		return err
 	}
@@ -275,27 +282,13 @@ func play(tx *sql.Tx, id string, a action) error {
 		}
 		return saveRound(tx, id, r, nil)
 	}
-	if (r.Game == diceGame && a.Kind != "roll") ||
-		(r.Game == "penney-table" && a.Kind != "flip" && a.Kind != "cash") {
+	if r.Game == diceGame {
+		return playDice(tx, id, r, a.Kind)
+	}
+	if r.Game != "penney-table" || (a.Kind != "flip" && a.Kind != "cash") {
 		return refuse("That action belongs to a different game.")
 	}
-	rolled := pq.Int64Array{}
 	switch a.Kind {
-	case "roll":
-		first, e := rollDie()
-		if e != nil {
-			return e
-		}
-		second, e := rollDie()
-		if e != nil {
-			return e
-		}
-		rolled = pq.Int64Array{first, second}
-		r.Status = "lost"
-		if r.Dice.Face+first+second == target {
-			r.Status = "won"
-			r.Paid = r.Gross
-		}
 	case "cash":
 		if len(r.Flips) == 0 || r.Cash <= 0 {
 			return refuse("There is no cash-out offer on this flip.")
@@ -315,7 +308,7 @@ func play(tx *sql.Tx, id string, a action) error {
 			r.Status = "lost"
 		}
 	}
-	return saveRound(tx, id, r, rolled)
+	return saveRound(tx, id, r, nil)
 }
 func saveRound(tx *sql.Tx, id string, r round, rolled pq.Int64Array) error {
 	if rolled == nil {
@@ -337,7 +330,7 @@ func perform(tx *sql.Tx, id string, a action) error {
 	switch a.Kind {
 	case "andar-place":
 		return placeAndar(tx, id, a)
-	case "place", "deal":
+	case "place", "dice-place", "deal":
 		return place(tx, id, a)
 	case "cash", "flip", "roll", "hit", "stand", "double", "split", "andar-next":
 		return play(tx, id, a)

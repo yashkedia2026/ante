@@ -44,7 +44,7 @@ export const games = [
     route: "lock-roll",
     type: "Dice game",
     description:
-      "Lock a die and roll the other two. Hit exactly twelve to win.",
+      "Lock a die, roll one, then cash out or play the final die for twelve.",
   },
   {
     id: "blackjack",
