@@ -1,0 +1,22 @@
+{
+  "name": "ante-originals",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build web --outDir ../dist --emptyOutDir",
+    "start": "node scripts/start.mjs",
+    "test": "go test ./..."
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.0",
+    "@fontsource/barlow-condensed": "^5.3.0",
+    "lucide-react": "^0.552.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "embedded-postgres": "^18.1.0-beta.16",
+    "vite": "^6.4.1"
+  }
+}
