@@ -11,7 +11,16 @@ export async function api(path, body, key) {
   }
   if (key) options.headers["Idempotency-Key"] = key;
   const response = await fetch("/api/" + path, options);
-  const data = await response.json();
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error(
+      "The game server is unavailable. Please try again shortly.",
+    );
+  }
+  const data = await response.json().catch(() => {
+    throw new Error(
+      "The game server returned an incomplete response. Please retry.",
+    );
+  });
   if (!response.ok)
     throw new Error(data.error || "The table could not confirm your request.");
   return data;
@@ -22,11 +31,20 @@ export function points(cents) {
 export const games = [
   {
     id: "penney-table",
+    route: "table",
     name: "Penney’s Game",
     type: "Coin game",
     icon: "coins",
     description:
       "Pick three heads or tails. Race the house to the first matching pattern.",
+  },
+  {
+    id: "lock-roll",
+    name: "Lock & Roll",
+    route: "lock-roll",
+    type: "Dice game",
+    description:
+      "Lock a die and roll the other two. Hit exactly twelve to win.",
   },
   {
     id: "numberline",

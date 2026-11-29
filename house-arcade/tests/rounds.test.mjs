@@ -87,3 +87,63 @@ test("refills, loss limits and quotes are enforced per wallet", async () => {
   assert.equal((await a("action", { kind: "refill" }))[1].balance, 200000);
   assert.equal((await a("action", { kind: "refill" }))[0], 409);
 });
+
+test("dice quotes, ownership, one-time rolls and wallet settlement", async () => {
+  const a = await guest(),
+    b = await guest();
+  const [ok, offer] = await a("dice-deal", { stake: 25 });
+  assert.equal(ok, 200);
+  const faces = offer.options.map((x) => x.face);
+  assert.equal(new Set(faces).size, 3);
+  const [, again] = await a("dice-deal", { stake: 25 });
+  assert.deepEqual(again, offer);
+  const [, newOffer] = await a("dice-deal", { stake: 100 });
+  assert.deepEqual(
+    newOffer.options.map((o) => o.face),
+    faces,
+  );
+  const selected = newOffer.options[0];
+  const place = { kind: "place", quote: newOffer.id, die: selected.face };
+  assert.equal((await a("action", { ...place, quote: offer.id }))[0], 409);
+  assert.equal(
+    (
+      await a("action", {
+        ...place,
+        die: [1, 2, 3, 4, 5, 6].find((n) => !faces.includes(n)),
+      })
+    )[0],
+    409,
+  );
+  assert.equal((await b("action", place))[0], 409);
+  const [, s] = await a("action", place);
+  assert.equal(s.active.game, "lock-roll");
+  assert.equal(s.balance, 90000);
+  const r = s.active;
+  assert.equal(r.dice.face, selected.face);
+  assert.equal(r.gross, selected.gross);
+  assert.deepEqual((await a("state"))[1].active, r);
+  for (const kind of ["flip", "cash"])
+    assert.equal(
+      (await a("action", { kind, round: r.id, version: 0 }))[0],
+      409,
+    );
+  const req = { kind: "roll", round: r.id, version: 0 },
+    key = randomUUID();
+  const done = await Promise.all([
+    a("action", req, key),
+    a("action", req, key),
+  ]);
+  for (const [status, s] of done) {
+    assert.equal(status, 200);
+    assert.equal(s.active, null);
+    assert.equal(s.history.length, 1);
+    const result = s.history[0];
+    const dice = result.dice;
+    assert.equal(dice.rolled.length, 2);
+    assert(dice.rolled.every((n) => n >= 1 && n <= 6));
+    assert.equal(dice.total, dice.face + dice.rolled[0] + dice.rolled[1]);
+    assert.equal(result.paid, dice.total === 12 ? selected.gross : 0);
+    assert.equal(s.balance, 90000 + result.paid);
+  }
+  assert.equal((await a("action", req))[0], 409);
+});

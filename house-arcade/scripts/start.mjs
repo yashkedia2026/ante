@@ -25,7 +25,7 @@ function build(command, args) {
 }
 if (!existsSync("dist/index.html")) build("npm", ["run", "build"]);
 const binary = resolve(dir, "ante");
-build("go", ["build", "-o", binary, "."]);
+build("go", ["build", "-o", binary, "./cmd/ante"]);
 const port = Number(process.env.ANTE_DB_PORT || 55438);
 const password = secret("db-owner.key");
 const runtimePassword = secret("db-app.key");
@@ -65,11 +65,11 @@ try {
     }
     await owner.query(`GRANT USAGE ON SCHEMA public TO ante_app;
       GRANT SELECT ON ALL TABLES IN SCHEMA public TO ante_app;
-      GRANT INSERT ON pockets,players,ledger,quotes,rounds,requests TO ante_app;
+      GRANT INSERT ON pockets,players,ledger,quotes,rounds,requests,dice_deals TO ante_app;
       GRANT UPDATE(balance) ON pockets TO ante_app;
       GRANT UPDATE(refilled_on,limit_day,loss_limit) ON players TO ante_app;
-      GRANT UPDATE,DELETE ON quotes TO ante_app;
-      GRANT UPDATE(flips,version,status,paid,settled_at) ON rounds TO ante_app;
+      GRANT UPDATE,DELETE ON quotes,dice_deals TO ante_app;
+      GRANT UPDATE(flips,rolled_dice,version,status,paid,settled_at) ON rounds TO ante_app;
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ante_app`);
   } finally {
     await owner.end();

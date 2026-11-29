@@ -28,3 +28,14 @@ CREATE TABLE IF NOT EXISTS requests (
  player_id text NOT NULL REFERENCES players(id), key text NOT NULL, command_hash text NOT NULL,
  PRIMARY KEY(player_id,key)
 );
+
+-- Defaults preserve historical and in-progress Penney rounds on upgrade.
+ALTER TABLE rounds ADD COLUMN IF NOT EXISTS game text NOT NULL DEFAULT 'penney-table';
+ALTER TABLE rounds ADD COLUMN IF NOT EXISTS locked_die smallint NOT NULL DEFAULT 0;
+ALTER TABLE rounds ADD COLUMN IF NOT EXISTS rolled_dice smallint[] NOT NULL DEFAULT '{}';
+CREATE TABLE IF NOT EXISTS dice_deals (
+ player_id text PRIMARY KEY REFERENCES players(id), id text UNIQUE NOT NULL,
+ faces smallint[] NOT NULL CHECK(cardinality(faces)=3),
+ stake bigint NOT NULL CHECK(stake BETWEEN 100 AND 50000),
+ expires_at timestamptz NOT NULL
+);

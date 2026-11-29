@@ -21,12 +21,14 @@ import "@fontsource/barlow-condensed/latin-700.css";
 import "@fontsource-variable/dm-sans/wght.css";
 import { api, games, points } from "./api";
 import { Table } from "./Table";
+import { DiceTable } from "./DiceTable";
 import "./style.css";
 
 const labels = {
   lobby: "Casino lobby",
   originals: "Ante Originals",
   table: "Penney’s Game",
+  "lock-roll": "Lock & Roll",
   bets: "My bets",
   wallet: "Wallet",
 };
@@ -108,9 +110,18 @@ function BetList({ state, compact = false, go }) {
           {rows.slice(0, compact ? 3 : 35).map((r) => (
             <div className="bet-row" key={r.id}>
               <span>
-                <strong>Penney’s Game</strong>
+                <strong>
+                  {r.game === "lock-roll" ? "Lock & Roll" : "Penney’s Game"}
+                </strong>
                 <small>
-                  {r.pattern} vs {r.house} ·{" "}
+                  {r.dice
+                    ? r.dice.rolled?.length
+                      ? [r.dice.face, ...r.dice.rolled].join(" + ") +
+                        " = " +
+                        r.dice.total
+                      : "Locked " + r.dice.face
+                    : r.pattern + " vs " + r.house}{" "}
+                  ·{" "}
                   {new Date(r.created).toLocaleTimeString([], {
                     hour: "2-digit",
                     minute: "2-digit",
@@ -163,22 +174,19 @@ function Collection({ play, preview, expanded = false }) {
       <div className={"cards " + (expanded ? "expanded" : "")}>
         {games
           .filter(
-            (g, i) => filter === "all" || (filter === "play" ? i === 0 : i > 0),
+            (g) =>
+              filter === "all" || (filter === "play" ? !!g.route : !g.route),
           )
           .map((g) => (
             <button
               className="game-card"
               key={g.id}
-              onClick={() => (g.id === "penney-table" ? play() : preview(g.id))}
+              onClick={() => (g.route ? play(g.route) : preview(g.id))}
             >
               <div className="card-art">
                 <img src={"/art/" + g.id + ".webp"} alt="" />
-                <span
-                  className={
-                    "card-tag " + (g.id === "penney-table" ? "live" : "")
-                  }
-                >
-                  {g.id === "penney-table" ? "PLAY NOW" : "PREVIEW"}
+                <span className={"card-tag " + (g.route ? "live" : "")}>
+                  {g.route ? "PLAY NOW" : "PREVIEW"}
                 </span>
               </div>
               <div className="card-copy">
@@ -327,6 +335,8 @@ function App() {
   const play = () => go("table");
   const preview = games.find((g) => g.id === modal);
   const active = state?.active;
+  const activeRoute = active?.game === "lock-roll" ? "lock-roll" : "table";
+  const atTable = page === "table" || page === "lock-roll";
   return (
     <div className="app">
       {drawer && (
@@ -351,7 +361,7 @@ function App() {
               <button
                 key={key}
                 aria-current={
-                  page === key || (page === "table" && key === "originals")
+                  page === key || (atTable && key === "originals")
                     ? "page"
                     : undefined
                 }
@@ -365,7 +375,11 @@ function App() {
           <div className="side-divider" />
           <div className="side-label">AT THE TABLE</div>
           <nav>
-            <button onClick={() => open("guide")}>
+            <button
+              onClick={() =>
+                open(page === "lock-roll" ? "dice-guide" : "guide")
+              }
+            >
               <BookOpen size={19} /> How to play
             </button>
             <button onClick={() => open("limits")}>
@@ -429,7 +443,14 @@ function App() {
                   <X size={16} />
                 </button>
               ) : (
-                <button onClick={() => setBoot((v) => v + 1)}>Retry</button>
+                <button
+                  onClick={() => {
+                    setError("");
+                    setBoot((v) => v + 1);
+                  }}
+                >
+                  Retry
+                </button>
               )}
             </div>
           )}
@@ -448,22 +469,42 @@ function App() {
                   </p>
                   <button className="gold hero-button" onClick={play}>
                     <Play size={15} fill="currentColor" />
-                    {active ? "Resume game" : "Play game"}
+                    {active && activeRoute === "table"
+                      ? "Resume game"
+                      : "Play game"}
                   </button>
                 </div>
                 <div className="hero-sign">
                   <Spade size={13} /> ANTE ORIGINALS
                 </div>
               </section>
-              <Collection play={play} preview={open} />
+              <Collection play={go} preview={open} />
               <BetList compact state={state} go={go} />
             </>
           )}
           {page === "originals" && (
-            <Collection expanded play={play} preview={open} />
+            <Collection expanded play={go} preview={open} />
           )}
-          {page === "table" &&
-            (state ? (
+          {atTable &&
+            (!state ? (
+              !error && <p role="status">Opening your table…</p>
+            ) : active && page !== activeRoute ? (
+              <section className="slip">
+                <h2>Open round · {labels[activeRoute]}</h2>
+                <p>Finish your open round to start another game.</p>
+                <button className="gold" onClick={() => go(activeRoute)}>
+                  Resume {labels[activeRoute]}
+                </button>
+              </section>
+            ) : page === "lock-roll" ? (
+              <DiceTable
+                state={state}
+                act={act}
+                busy={busy}
+                go={go}
+                open={open}
+              />
+            ) : (
               <Table
                 state={state}
                 act={act}
@@ -473,14 +514,12 @@ function App() {
                 sound={sound}
                 toggleSound={() => setSound((v) => !v)}
               />
-            ) : (
-              <p role="status">Opening your table…</p>
             ))}
           {page === "wallet" &&
             (state ? (
               <WalletPage state={state} open={open} />
             ) : (
-              <p>Opening your wallet…</p>
+              !error && <p>Opening your wallet…</p>
             ))}
           {page === "bets" && <BetList state={state} go={go} />}
           <footer>
@@ -507,6 +546,30 @@ function App() {
               <p>{preview.description}</p>
               <button className="secondary wide" onClick={() => setModal("")}>
                 Back to the arcade
+              </button>
+            </>
+          ) : modal === "dice-guide" ? (
+            <>
+              <div className="modal-icon">
+                <BookOpen />
+              </div>
+              <h2>Lock &amp; Roll rules</h2>
+              <ol>
+                <li>
+                  Drag one of the three dealt dice into the brass socket, or tap
+                  it. Each choice shows its odds and total payout.
+                </li>
+                <li>
+                  Confirm your point bet to lock the die. Swipe up on the cup or
+                  tap Roll dice.
+                </li>
+                <li>
+                  The house rolls two fair six-sided dice. A total of exactly 12
+                  wins the quoted payout, including your stake.
+                </li>
+              </ol>
+              <button className="gold wide" onClick={() => go("lock-roll")}>
+                Open table
               </button>
             </>
           ) : modal === "guide" ? (

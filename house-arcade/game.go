@@ -1,4 +1,4 @@
-package main
+package arcade
 
 import (
 	"crypto/rand"

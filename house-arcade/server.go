@@ -1,4 +1,4 @@
-package main
+package arcade
 
 import (
 	"context"
@@ -109,7 +109,7 @@ func (app *application) firstSession(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "ante_session", Value: token, Path: "/", MaxAge: 30 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: strings.HasPrefix(app.origin, "https://")})
+	http.SetCookie(w, &http.Cookie{Name: "ante_session", Value: token, Path: "/", MaxAge: 30 * 24 * 3600, HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: strings.HasPrefix(app.requestOrigin(r), "https://")})
 	jsonReply(w, 201, map[string]bool{"ready": true})
 }
 
@@ -117,7 +117,7 @@ var requestKey = regexp.MustCompile("^[a-zA-Z0-9-]{16,80}$")
 
 func (app *application) api(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if r.Method == "POST" && r.Header.Get("Origin") != app.origin {
+	if r.Method == "POST" && r.Header.Get("Origin") != app.requestOrigin(r) {
 		problem(w, 403, "Request origin rejected.")
 		return
 	}
@@ -185,6 +185,26 @@ func (app *application) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
+	case "/api/dice-deal":
+		var req struct {
+			Stake int64 `json:"stake"`
+		}
+		if !readBody(w, r, &req) {
+			return
+		}
+		if req.Stake < 1 || req.Stake > 500 {
+			problem(w, 400, "Choose a whole-point bet from 1 to 500.")
+			return
+		}
+		offer, err := offerDice(tx, id, req.Stake*100)
+		if err == nil {
+			err = tx.Commit()
+		}
+		if err != nil {
+			failure(w, err)
+			return
+		}
+		jsonReply(w, 200, offer)
 	case "/api/quote":
 		var req struct {
 			Pattern string `json:"pattern"`
@@ -264,7 +284,7 @@ func (app *application) api(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func main() {
+func RunLocal() {
 	origin := os.Getenv("ANTE_ORIGIN")
 	if origin == "" {
 		origin = "http://127.0.0.1:4317"

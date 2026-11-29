@@ -1,6 +1,6 @@
 # Ante Originals
 
-Ante is a local, single-player casino arcade for free, nonredeemable points. Penney’s Game is playable. The other four lobby cards preview future games.
+Ante is a local, single-player casino arcade for free, nonredeemable points. Penney’s Game and Lock & Roll are playable. The other four lobby cards preview future games.
 
 ## Run
 
@@ -22,6 +22,16 @@ A browser gets a guest wallet with 1,000 points and one extra 1,000-point refill
 
 Choose three heads or tails and a whole-point stake between 1 and 500. The server quotes the house pattern and payout before accepting the bet. Flip one coin at a time. Once a flip has been revealed, you can take any positive cash-out offer. A settled result and its wallet movements appear under My bets and Wallet. Play limits lets you lower the daily net loss allowance.
 
+In Lock & Roll, the server offers three distinct dice. Drag one into the socket or tap to select it, then confirm the quoted bet. Swipe up on the cup or use Roll dice. Two independent fair six-sided dice complete the roll. A total of exactly 12 wins. The quoted payout includes the stake and is rounded down to a hundredth of a point when needed.
+
+## Vercel
+
+Set the Vercel project’s **Root Directory** to `house-arcade` and use the repository build settings in `vercel.json`. The React app and the Go function serve the same origin. The local PostgreSQL launcher is for development.
+
+Connect a dedicated hosted PostgreSQL database to the project under **Storage**. In **Settings → Environment Variables**, verify that Production has `DATABASE_URL` or `POSTGRES_URL`, then redeploy. Use a TLS connection string from the provider. Configure a separate database for Preview deployments if enabling wallets on previews.
+
+The hosted build applies `schema.sql` transactionally. For separate migration and runtime roles, provide `DATABASE_MIGRATION_URL` for the schema owner. Grant the runtime role the same gameplay privileges shown in `scripts/start.mjs`. Sessions use secure, HTTP-only cookies on the hosted site. An unauthenticated GET to `/api/state` returns JSON with status 401 when storage is ready. A JSON 503 identifies missing or unavailable storage.
+
 ## Backend
 
 PostgreSQL owns the ledger, wallet balances, locked terms, round history, and idempotency records. Every ledger entry names a source and destination pocket. Opening a round debits the player and reserves the gross payout in the same transaction. A round version and a player row lock serialize competing commands. The database login used for gameplay has append-only ledger access. A reconciliation check runs at startup and every minute. A mismatch pauses new bets until reviewed and restarted.
@@ -42,4 +52,4 @@ The Node integration tests run against the local server and create disposable gu
 
 ## Release scope
 
-This build is for local play with guest sessions. Public deployment, managed account sign-in, independent security review, disaster-recovery exercises and real-money payment operations are outside this release.
+This is a play-points demo with guest sessions. Managed account sign-in, independent security review, disaster-recovery exercises and real-money payment operations are outside this release.
